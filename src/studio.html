@@ -83,6 +83,18 @@
   <div class="notebook-spread">
   <section class="panel settings" aria-labelledby="settings-heading">
     <h2 id="settings-heading">教材設定</h2>
+    <fieldset class="mode-tabs" aria-label="產出模式">
+      <label class="mode-tab">
+        <input type="radio" name="output-mode" value="separate" checked>
+        <span class="mode-icon mode-icon-separate" aria-hidden="true"></span>
+        <span>模式一｜分語產出</span>
+      </label>
+      <label class="mode-tab">
+        <input type="radio" name="output-mode" value="combined">
+        <span class="mode-icon mode-icon-combined" aria-hidden="true"></span>
+        <span>模式二｜雙外語合併</span>
+      </label>
+    </fieldset>
     <div class="settings-grid">
       <fieldset>
         <legend>中文版本</legend>
@@ -100,8 +112,12 @@
       </fieldset>
     </div>
     <div class="language-block" role="group" aria-labelledby="language-heading">
-      <h3 id="language-heading">國別化輔助語種 <small>可複選</small></h3>
+      <h3 id="language-heading">國別化輔助語種 <small id="language-multiple">可複選</small></h3>
       <div class="language-grid" id="language-cards"></div>
+      <div class="language-pair" id="language-pair" hidden>
+        <label for="first-language">外語 1 <select id="first-language"></select></label>
+        <label for="second-language">外語 2 <select id="second-language"></select></label>
+      </div>
       <form class="add-language" id="add-language">
         <input id="new-language" type="text" maxlength="60" placeholder="輸入其他語言" aria-label="輸入其他語言" autocomplete="off">
         <button class="button accent-light" type="submit">＋ 新增語言</button>
@@ -134,8 +150,8 @@
   </section>
   </div>
   <section class="results" id="results" aria-labelledby="results-heading" hidden>
-    <h2 id="results-heading" tabindex="-1">教材資料</h2>
-    <p class="hint">各語種的 JSON 請分別貼到蜂巢詞序活動教師端的「匯入 JSON 資料」，再確認詞彙校正。</p>
+    <h2 id="results-heading" tabindex="-1">教材資料 <span id="results-mode" class="results-mode"></span></h2>
+    <p class="hint" id="results-hint">各語種的 JSON 請分別貼到蜂巢詞序活動教師端的「匯入 JSON 資料」，再確認詞彙校正。</p>
     <button class="button accent" id="download-batch" type="button" hidden>下載本次多語教材</button>
     <p class="status" id="batch-status" role="status"></p>
     <div id="result-list"></div>

@@ -1,4 +1,4 @@
-import {splitWords, prepareMaterial, makeMaterial, makeMaterialBatch} from './material.mjs';
+import {splitWords, prepareMaterial, makeMaterial, makeCombinedMaterial, makeMaterialBatch} from './material.mjs';
 import {testConnection, translate} from './gemini.mjs';
 import {greetingAt} from './greeting.mjs';
 
@@ -16,7 +16,7 @@ const languageCodes = new Map([
 const policyUrl = document.querySelector('meta[name="imi-translation-policy"]')?.content;
 let allowedLanguages = new Set((document.querySelector('meta[name="imi-translation-languages"]')?.content ?? '').split(','));
 const isAllowed = label => !policyUrl || allowedLanguages.has(languageCodes.get(label) ?? 'custom');
-const selectedLanguages = () => settings.languages.filter(isAllowed);
+const selectedLanguages = () => (mode === 'combined' ? pair : settings.languages).filter(label => label && isAllowed(label));
 
 async function checkLanguagePolicy(language, signal) {
   if (!policyUrl) return;
@@ -35,8 +35,12 @@ const defaultSettings = {script:'traditional', zhuyin:true, pinyin:true, languag
 const $ = id => document.getElementById(id);
 const matchingKey = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
 const safeLabel = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ');
+const modeNames = {separate:'模式一｜分語產出', combined:'模式二｜雙外語合併'};
+const pairFields = ['first-language', 'second-language'];
 
 let settings = loadSettings();
+let mode = 'separate';
+let pair = ['', ''];
 let tested = false;
 let generation;
 let testing;
@@ -104,7 +108,12 @@ function element(tag, text, className) {
 }
 
 function renderLanguages() {
-  const options = [...presets.map(([label]) => label), ...settings.custom].filter(isAllowed).map(label => {
+  const labels = [...presets.map(([label]) => label), ...settings.custom].filter(isAllowed);
+  const combined = mode === 'combined';
+  $('language-multiple').hidden = combined;
+  $('language-cards').hidden = combined;
+  $('language-pair').hidden = !combined;
+  const options = labels.map(label => {
     const card = element('label', undefined, 'option');
     const checkbox = element('input');
     checkbox.type = 'checkbox';
@@ -115,6 +124,22 @@ function renderLanguages() {
     return card;
   });
   $('language-cards').replaceChildren(...options);
+  if (combined) {
+    pairFields.forEach((id, index) => {
+      const field = $(id);
+      const placeholder = element('option', '請選擇語言');
+      placeholder.value = '';
+      const choices = labels.map(label => {
+        const option = element('option', label);
+        option.value = label;
+        option.disabled = label === pair[1 - index];
+        option.selected = label === pair[index];
+        return option;
+      });
+      placeholder.selected = !labels.includes(pair[index]);
+      field.replaceChildren(placeholder, ...choices);
+    });
+  }
   $('add-language').hidden = !isAllowed('');
   if (!options.length) status('language-status', '目前沒有開放翻譯語言。', 'error');
 }
@@ -154,9 +179,24 @@ function setGenerating(active) {
 
 $('cancel-generation').addEventListener('click', () => {
   stopGeneration();
-  const message = completedLanguages.size ? `已取消，已完成的 ${completedLanguages.size} 種語言仍可複製。` : '已取消產生，詞彙仍保留在輸入框。';
+  const message = mode === 'separate' && completedLanguages.size ? `已取消，已完成的 ${completedLanguages.size} 種語言仍可複製。` : '已取消產生，詞彙仍保留在輸入框。';
   status('generation-status', message);
   $('generate').focus();
+});
+
+for (const radio of document.querySelectorAll('input[name=output-mode]')) {
+  radio.addEventListener('change', () => {
+    mode = radio.value;
+    clearResult();
+    renderLanguages();
+  });
+}
+pairFields.forEach((id, index) => {
+  $(id).addEventListener('change', () => {
+    pair[index] = $(id).value;
+    clearResult();
+    renderLanguages();
+  });
 });
 
 for (const radio of document.querySelectorAll('input[name=script]')) {
@@ -186,6 +226,16 @@ $('add-language').addEventListener('submit', event => {
   const existing = findLanguage(name);
   if (!isAllowed(existing ?? name)) {
     status('language-status', '這個語言目前未開放，或需要指定教師授權。', 'error');
+    return;
+  }
+  if (mode === 'combined') {
+    if (existing) {
+      status('language-status', `「${existing}」已在語言清單中。`);
+    } else {
+      updateSettings({custom:[...settings.custom, name]}, `已新增「${name}」。`);
+    }
+    input.value = '';
+    renderLanguages();
     return;
   }
   if (existing && settings.languages.includes(existing)) {
@@ -232,6 +282,7 @@ function renderCustomList() {
       if (name === label) return;
       const custom = settings.custom.map(value => value === label ? name : value);
       const languages = settings.languages.map(value => value === label ? name : value);
+      pair = pair.map(value => value === label ? name : value);
       updateSettings({custom, languages}, `已更名為「${name}」。`, 'custom-status');
       renderLanguages();
       renderCustomList();
@@ -239,6 +290,7 @@ function renderCustomList() {
     remove.addEventListener('click', () => {
       const custom = settings.custom.filter(value => value !== label);
       const languages = settings.languages.filter(value => value !== label);
+      pair = pair.map(value => value === label ? '' : value);
       updateSettings({custom, languages}, `已移除「${label}」。`, 'custom-status');
       renderLanguages();
       renderCustomList();
@@ -351,10 +403,9 @@ $('test-key').addEventListener('click', async () => {
   }
 });
 
-function renderResult(prepared, material, options, language) {
+function renderResult(prepared, material, options, language, order = options.languages.indexOf(language)) {
   const card = $('result-template').content.firstElementChild.cloneNode(true);
   const title = card.querySelector('.result-language');
-  const order = options.languages.indexOf(language);
   title.textContent = language;
   title.id = `result-language-${order}`;
   card.dataset.order = order;
@@ -411,6 +462,10 @@ function renderResult(prepared, material, options, language) {
   const list = $('result-list');
   const following = [...list.children].find(result => Number(result.dataset.order) > order);
   list.insertBefore(card, following ?? null);
+  $('results-mode').textContent = modeNames[options.mode];
+  $('results-hint').textContent = options.mode === 'combined'
+    ? '將合併的 JSON 貼到蜂巢詞序活動教師端的「匯入 JSON 資料」，再確認詞彙校正。'
+    : '各語種的 JSON 請分別貼到蜂巢詞序活動教師端的「匯入 JSON 資料」，再確認詞彙校正。';
   $('results').hidden = false;
 }
 
@@ -460,6 +515,11 @@ $('generate').addEventListener('click', async () => {
     return;
   }
   const languages = selectedLanguages();
+  if (mode === 'combined' && (languages.length !== 2 || languages[0] === languages[1])) {
+    status('generation-status', '請為外語 1 和外語 2 選擇兩種不同的語言。', 'error');
+    $(pairFields[!pair[0] || !isAllowed(pair[0]) ? 0 : 1]).focus();
+    return;
+  }
   if (!languages.length) {
     status('generation-status', '請至少勾選一種輔助語言。', 'error');
     $('language-cards').querySelector('input')?.focus();
@@ -476,7 +536,7 @@ $('generate').addEventListener('click', async () => {
   if ([...completedLanguages.keys()].some(label => !languages.includes(label)) ||
       languages.every(label => completedLanguages.has(label))) clearResult();
   status('batch-status');
-  const options = {...settings, languages};
+  const options = {...settings, languages, mode};
   const model = $('gemini-model').value;
   const controller = new AbortController();
   generation = controller;
@@ -493,7 +553,7 @@ $('generate').addEventListener('click', async () => {
       }, model);
       if (generation !== controller) return;
       const material = makeMaterial(prepared, options, translations);
-      renderResult(prepared, material, options, language);
+      if (options.mode === 'separate') renderResult(prepared, material, options, language);
       completedLanguages.set(language, material);
       tested = true;
       updateConnection();
@@ -507,6 +567,17 @@ $('generate').addEventListener('click', async () => {
   stopGeneration();
   const completion = `已產生 ${completedLanguages.size}／${options.languages.length} 種語言的教材 JSON。`;
   status('generation-status', [completion, ...failures].join(' '), failures.length ? 'error' : 'success');
-  if (completedLanguages.size) prepareBatch(prepared, options);
+  if (options.mode === 'combined' && languages.every(label => completedLanguages.has(label) && isAllowed(label))) {
+    try {
+      const variants = languages.map(label => ({label, material:completedLanguages.get(label)}));
+      const material = makeCombinedMaterial(prepared, options, variants);
+      renderResult(prepared, material, options, languages.join(' ＋ '), 0);
+      status('generation-status', '已產生一份雙外語合併教材 JSON。', 'success');
+    } catch (error) {
+      status('generation-status', error.message, 'error');
+    }
+  } else if (options.mode === 'separate' && completedLanguages.size) {
+    prepareBatch(prepared, options);
+  }
   if (completedLanguages.size && document.activeElement === document.body) $('results-heading').focus();
 });
