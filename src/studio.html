@@ -86,12 +86,10 @@
     <fieldset class="mode-tabs" aria-label="產出模式">
       <label class="mode-tab">
         <input type="radio" name="output-mode" value="separate" checked>
-        <span class="mode-icon mode-icon-separate" aria-hidden="true"></span>
         <span>模式一｜分語產出</span>
       </label>
       <label class="mode-tab">
         <input type="radio" name="output-mode" value="combined">
-        <span class="mode-icon mode-icon-combined" aria-hidden="true"></span>
         <span>模式二｜雙外語合併</span>
       </label>
     </fieldset>
@@ -115,12 +113,24 @@
       <h3 id="language-heading">國別化輔助語種 <small id="language-multiple">可複選</small></h3>
       <div class="language-grid" id="language-cards"></div>
       <div class="language-pair" id="language-pair" hidden>
-        <label for="first-language">外語 1 <select id="first-language"></select></label>
-        <label for="second-language">外語 2 <select id="second-language"></select></label>
+        <div class="pair-field">
+          <span id="first-language-label">外語 1</span>
+          <details id="first-language" class="pair-picker">
+            <summary aria-labelledby="first-language-label first-language-value"><span id="first-language-value">請選擇語言</span></summary>
+            <div class="pair-options"></div>
+          </details>
+        </div>
+        <div class="pair-field">
+          <span id="second-language-label">外語 2</span>
+          <details id="second-language" class="pair-picker">
+            <summary aria-labelledby="second-language-label second-language-value"><span id="second-language-value">請選擇語言</span></summary>
+            <div class="pair-options"></div>
+          </details>
+        </div>
       </div>
       <form class="add-language" id="add-language">
         <input id="new-language" type="text" maxlength="60" placeholder="輸入其他語言" aria-label="輸入其他語言" autocomplete="off">
-        <button class="button accent-light" type="submit">＋ 新增語言</button>
+        <button class="button accent-light" id="add-language-button" type="submit">＋ 新增語言</button>
       </form>
       <div class="tray">
         <button class="button secondary" id="manage-language" type="button">管理語言</button>

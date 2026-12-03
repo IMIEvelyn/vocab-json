@@ -131,21 +131,32 @@ function renderLanguages() {
     return card;
   });
   $('language-cards').replaceChildren(...options);
+  $('add-language-button').textContent = combined ? '＋ 新增至語言清單' : '＋ 新增語言';
   if (combined) {
     pairFields.forEach((id, index) => {
-      const field = $(id);
-      const placeholder = element('option', '請選擇語言');
-      placeholder.value = '';
-      const choices = labels.map(label => {
-        const option = element('option', label);
-        option.value = label;
-        option.disabled = label === pair[1 - index];
-        option.selected = label === pair[index];
-        return option;
+      const picker = $(id);
+      const current = labels.includes(pair[index]) ? pair[index] : '';
+      $(id + '-value').textContent = current || '請選擇語言';
+      const choices = ['', ...labels].map(label => {
+        const button = element('button', label || '請選擇語言');
+        button.type = 'button';
+        button.disabled = !!label && label === pair[1 - index];
+        button.setAttribute('aria-pressed', String(label === current));
+        button.addEventListener('click', () => {
+          picker.open = false;
+          if (pair[index] !== label) {
+            pair[index] = label;
+            clearResult();
+            renderLanguages();
+          }
+          picker.querySelector('summary').focus();
+        });
+        return button;
       });
-      placeholder.selected = !labels.includes(pair[index]);
-      field.replaceChildren(placeholder, ...choices);
+      picker.querySelector('.pair-options').replaceChildren(...choices);
     });
+  } else {
+    pairFields.forEach(id => { $(id).open = false; });
   }
   $('add-language').hidden = !isAllowed('');
   if (!options.length) status('language-status', '目前沒有語言可選擇。');
@@ -199,10 +210,22 @@ for (const radio of document.querySelectorAll('input[name=output-mode]')) {
   });
 }
 pairFields.forEach((id, index) => {
-  $(id).addEventListener('change', () => {
-    pair[index] = $(id).value;
-    clearResult();
-    renderLanguages();
+  const picker = $(id);
+  const summary = picker.querySelector('summary');
+  summary.addEventListener('click', () => { $(pairFields[1 - index]).open = false; });
+  picker.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !picker.open) return;
+    picker.open = false;
+    summary.focus();
+    event.preventDefault();
+  });
+  picker.addEventListener('focusout', event => {
+    if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false;
+  });
+});
+document.addEventListener('click', event => {
+  pairFields.forEach(id => {
+    if (!$(id).contains(event.target)) $(id).open = false;
   });
 });
 
@@ -247,7 +270,7 @@ $('add-language').addEventListener('submit', event => {
     if (existing) {
       status('language-status', `「${existing}」已在語言清單中。`);
     } else {
-      updateSettings({custom:[...settings.custom, name]}, `已新增「${name}」。`);
+      updateSettings({custom:[...settings.custom, name]}, `已將「${name}」加入共用語言清單，可在外語 1 或外語 2 選用。`);
     }
     input.value = '';
     renderLanguages();
@@ -550,7 +573,7 @@ $('generate').addEventListener('click', async () => {
   const languages = selectedLanguages();
   if (mode === 'combined' && (languages.length !== 2 || languages[0] === languages[1])) {
     status('generation-status', '請為外語 1 和外語 2 選擇兩種不同的語言。', 'error');
-    $(pairFields[!pair[0] || !isAllowed(pair[0]) ? 0 : 1]).focus();
+    $(pairFields[!pair[0] || !isAllowed(pair[0]) ? 0 : 1]).querySelector('summary').focus();
     return;
   }
   if (!languages.length) {
