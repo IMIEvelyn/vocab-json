@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-import {prepareMaterial, makeMaterial} from '../dist/material.mjs';
+import {prepareMaterial, makeMaterial, makeMaterialBatch} from '../dist/material.mjs';
 import {testConnection, translate} from '../dist/gemini.mjs';
 
 const runtime = vm.createContext({});
@@ -29,6 +29,35 @@ test('nine words round-trip through the unmodified main importer as 18 seven-col
   assert.ok(rows.every(row => row.length === 7 && row[3] && row[4]));
   assert.deepEqual(rows[0], ['W1', 3, '以', 'yǐ', 'ㄧ', 'ˇ', 'dahulu']);
   assert.equal(rows[17][0], 'W9');
+});
+
+test('one batch keeps separate and combined meanings in importable seven-column rows', () => {
+  const settings = {...options, pinyin:false, zhuyin:false};
+  const prepared = prepareMaterial('以前、以前', settings, runtime);
+  const indonesian = makeMaterial(prepared, settings, ['dulu', 'dulu, “pada masa lalu”'], runtime);
+  const vietnamese = makeMaterial(prepared, settings, ['trước đây', 'trước đó, "ngày trước"'], runtime);
+  const variants = [
+    {code:'id', label:'印尼文', material:indonesian},
+    {code:'vi', label:'越南文', material:vietnamese},
+  ];
+  const {format, version, languages, combined} = makeMaterialBatch(prepared, settings, variants, runtime);
+  assert.equal(format, 'imi-vocab-batch');
+  assert.equal(version, 1);
+  assert.deepEqual(languages.map(({code}) => code), ['id', 'vi']);
+  for (const [section, meanings] of [
+    [languages[0], ['dulu', 'dulu, “pada masa lalu”']],
+    [languages[1], ['trước đây', 'trước đó, "ngày trước"']],
+    [combined, ['dulu ／ trước đây', 'dulu, “pada masa lalu” ／ trước đó, "ngày trước"']],
+  ]) {
+    const words = runtime.IMIVocabData.parse(runtime.IMITeacherMaterialInput.importText(JSON.stringify(section)));
+    assert.deepEqual(Array.from(words, word => word.id), ['W1', 'W2']);
+    assert.deepEqual(Array.from(words, word => word.meaning), meanings);
+    assert.ok(section.rows.every(row => row.length === 7 && row.slice(3, 6).every(cell => cell === '')));
+  }
+  const other = makeMaterial(prepared, options, ['trước đây', 'trước đó'], runtime);
+  assert.throws(() => makeMaterialBatch(prepared, settings, [
+    variants[0], {...variants[1], material:other},
+  ], runtime), /不一致/);
 });
 
 test('script selection, annotation choices and repeated words keep complete rows', () => {

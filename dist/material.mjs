@@ -37,5 +37,28 @@ export function makeMaterial(prepared, settings, translations, env = globalThis)
   )) {
     throw Error('七欄資料未通過 IMI 匯入檢查，請核對詞彙後重試。');
   }
-  return {json, words: parsed};
+  return {json, rows, words: parsed};
+}
+
+export function makeMaterialBatch(prepared, settings, variants, env = globalThis) {
+  if (variants.length < 2) throw Error('請先完成至少兩種語言的翻譯。');
+  const combinedTranslations = prepared.words.map((word, index) =>
+    variants.map(({label, material}) => {
+      const translation = material.words[index];
+      if (translation?.word !== word || !translation.meaning.trim()) {
+        throw Error(`「${word}」缺少對應的${label}翻譯。`);
+      }
+      return translation.meaning;
+    }).join(' ／ ')
+  );
+  const combined = makeMaterial(prepared, settings, combinedTranslations, env);
+  const languages = variants.map(({code, label, material}) => {
+    if (material.rows.length !== combined.rows.length || material.rows.some((row, index) =>
+      row.length !== 7 || combined.rows[index].slice(0, 6).some((cell, column) => row[column] !== cell)
+    )) {
+      throw Error(`${label}的詞彙或標音與本次教材不一致，請重新產生。`);
+    }
+    return {code, label, rows: material.rows};
+  });
+  return {format: 'imi-vocab-batch', version: 1, languages, combined: {rows: combined.rows}};
 }

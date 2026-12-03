@@ -10,6 +10,8 @@
 
 執行 `node --test tests/material.test.mjs` 可驗證七欄資料與 main 匯入程式的往返和翻譯順序。
 
+完成本次所有勾選的語言（至少兩種）後，可下載一個整批 JSON。檔案使用 `format: "imi-vocab-batch"` 和 `version: 1`，`languages` 依勾選順序列出各語的 `code`、`label` 和 `rows`。自訂語言的 `code` 為 `null`，以原本的 `label` 辨識。`combined.rows` 的外語欄使用全形斜線並列各語翻譯。各份 `rows` 沿用同一組詞彙編號及七欄格式。整批檔供詞序擴充整批匯入後直接讀取，目前可取出任一份 `rows`，用現有的七欄匯入程式驗證。
+
 ## GitHub Pages
 
 在 Settings → Pages 將 Source 設為 GitHub Actions。`main` 更新後，網站會部署至 <https://imievelyn.github.io/vocab-json/>。

@@ -1,4 +1,4 @@
-import {splitWords, prepareMaterial, makeMaterial} from './material.mjs';
+import {splitWords, prepareMaterial, makeMaterial, makeMaterialBatch} from './material.mjs';
 import {testConnection, translate} from './gemini.mjs';
 import {greetingAt} from './greeting.mjs';
 
@@ -40,7 +40,8 @@ let settings = loadSettings();
 let tested = false;
 let generation;
 let testing;
-const completedLanguages = new Set();
+const completedLanguages = new Map();
+let batchJson;
 const greeting = greetingAt(new Date());
 $('greeting-date').textContent = greeting.date;
 $('greeting-message').textContent = greeting.message;
@@ -128,6 +129,9 @@ function stopGeneration() {
 
 function clearResult() {
   completedLanguages.clear();
+  batchJson = undefined;
+  $('download-batch').hidden = true;
+  status('batch-status');
   $('results').hidden = true;
   $('result-list').replaceChildren();
   status('generation-status');
@@ -399,15 +403,8 @@ function renderResult(prepared, material, options, language) {
   const download = card.querySelector('.download-result');
   download.setAttribute('aria-label', `下載 ${language} JSON`);
   download.addEventListener('click', () => {
-    const url = URL.createObjectURL(new Blob([material.json + '\n'], {type: 'application/json;charset=utf-8'}));
-    const link = element('a');
-    link.href = url;
-    const safeName = language.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-');
-    link.download = `IMI-vocabulary-${safeName}.json`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const safeName = language.replace(/[<>:"/\\|?*\u0000-\u001f]/gu, '-');
+    downloadJson(material.json, `IMI-vocabulary-${safeName}.json`);
     status(exportStatus, `已開始下載${language} JSON。`, 'success');
   });
 
@@ -416,6 +413,44 @@ function renderResult(prepared, material, options, language) {
   list.insertBefore(card, following ?? null);
   $('results').hidden = false;
 }
+
+function downloadJson(json, filename) {
+  const url = URL.createObjectURL(new Blob([json + '\n'], {type:'application/json;charset=utf-8'}));
+  const link = element('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function prepareBatch(prepared, options) {
+  const {languages} = options;
+  if (languages.length < 2 || !languages.every(isAllowed)) return;
+  const missing = languages.filter(label => !completedLanguages.has(label));
+  if (missing.length) {
+    status('batch-status', `待完成的語言：${missing.join('、')}。完成後可下載整批教材。`);
+    return;
+  }
+  try {
+    const variants = languages.map(label => ({
+      code: languageCodes.get(label) ?? null,
+      label,
+      material: completedLanguages.get(label),
+    }));
+    batchJson = JSON.stringify(makeMaterialBatch(prepared, options, variants), null, 2);
+    $('download-batch').hidden = false;
+  } catch (error) {
+    status('batch-status', error.message, 'error');
+  }
+}
+
+$('download-batch').addEventListener('click', () => {
+  if (!batchJson) return;
+  downloadJson(batchJson, 'IMI-vocabulary-batch.json');
+  status('batch-status', '已開始下載本次多語教材。', 'success');
+});
 
 $('generate').addEventListener('click', async () => {
   const key = $('api-key').value.trim();
@@ -438,7 +473,9 @@ $('generate').addEventListener('click', async () => {
     $('word-input').focus();
     return;
   }
-  if (completedLanguages.size === languages.length) clearResult();
+  if ([...completedLanguages.keys()].some(label => !languages.includes(label)) ||
+      languages.every(label => completedLanguages.has(label))) clearResult();
+  status('batch-status');
   const options = {...settings, languages};
   const model = $('gemini-model').value;
   const controller = new AbortController();
@@ -457,7 +494,7 @@ $('generate').addEventListener('click', async () => {
       if (generation !== controller) return;
       const material = makeMaterial(prepared, options, translations);
       renderResult(prepared, material, options, language);
-      completedLanguages.add(language);
+      completedLanguages.set(language, material);
       tested = true;
       updateConnection();
     } catch (error) {
@@ -470,5 +507,6 @@ $('generate').addEventListener('click', async () => {
   stopGeneration();
   const completion = `已產生 ${completedLanguages.size}／${options.languages.length} 種語言的教材 JSON。`;
   status('generation-status', [completion, ...failures].join(' '), failures.length ? 'error' : 'success');
+  if (completedLanguages.size) prepareBatch(prepared, options);
   if (completedLanguages.size && document.activeElement === document.body) $('results-heading').focus();
 });
