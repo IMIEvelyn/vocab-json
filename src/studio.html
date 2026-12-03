@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="貼上教材詞彙，產生可匯入 IMI 蜂巢詞序活動的七欄資料。">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>IMI專屬詞彙json翻譯站</title>
+<link rel="icon" href="imi-gold-logo.webp">
+<link rel="stylesheet" href="styles.css">
+<script defer src="upstream/vocab-data.js"></script>
+<script defer src="upstream/teacher-material-input.js"></script>
+<script defer src="upstream/teacher-material-annotations.js"></script>
+<script defer src="upstream/pinyin-pro.js"></script>
+<script defer src="upstream/teacher-lexicon.js"></script>
+<script defer src="upstream/opencc.js"></script>
+<script defer src="dictionary.js"></script>
+<script defer src="upstream/teacher-material-phonetics.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">IMI Mandarin</div>
+</header>
+<main class="wrap">
+  <div class="notebook">
+  <div class="intro">
+    <div class="intro-main">
+      <h1><img src="imi-gold-logo.webp" width="86" height="44" alt=""> <span>IMI專屬詞彙json翻譯站</span></h1>
+      <p>設定教材語言、貼上詞彙，產生可匯入蜂巢詞序活動的 JSON。</p>
+    </div>
+    <div class="greeting" id="greeting" hidden>
+      <div><p class="greeting-date" id="greeting-date"></p><p class="greeting-message" id="greeting-message"></p></div>
+      <img class="greeting-portrait" src="evelyn-wave.webp" width="90" height="120" alt="Evelyn 老師揮手">
+    </div>
+  </div>
+  <section class="panel api-panel" aria-labelledby="key-heading">
+    <div class="spread api-heading">
+      <h2 id="key-heading"><label for="api-key">第一步｜輸入 Gemini API Key</label></h2>
+      <p class="connection" id="connection"><span class="connection-dot" aria-hidden="true"></span><span id="connection-label">尚未設定 API Key</span></p>
+    </div>
+    <div class="key-controls">
+      <div class="key-entry">
+        <input id="api-key" type="password" placeholder="貼上你的 Gemini API Key" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="key-privacy">
+        <button class="button secondary" id="toggle-key" type="button" aria-pressed="false">顯示</button>
+      </div>
+      <div class="actions key-actions">
+        <button class="button accent" id="test-key" type="button">測試連線</button>
+        <button class="button secondary" id="cancel-test" type="button" hidden>取消測試</button>
+      </div>
+    </div>
+    <p class="status" id="key-status" role="status"></p>
+    <p class="hint key-privacy" id="key-privacy">API Key 只留在目前頁面。翻譯請求由瀏覽器直接送至 Google Gemini API。</p>
+    <div class="api-details">
+      <details class="guide">
+        <summary>如何申請 API Key？</summary>
+        <div class="details-content">
+          <ol>
+            <li>開啟 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio 的 API Keys</a>，登入自己的 Google 帳號。</li>
+            <li>點選「Create API key」，選擇自己的 Google Cloud 專案或建立新專案。</li>
+            <li>複製 Key，貼到上方欄位，點「測試連線」。</li>
+          </ol>
+          <p class="hint">免費額度與費用由老師管理。IMI 不提供共用 Key，也不支付 API 費用。<a href="https://aistudio.google.com/docs/pricing" target="_blank" rel="noopener noreferrer">查看 Google 官方定價</a></p>
+        </div>
+      </details>
+      <details>
+        <summary>進階設定</summary>
+        <div class="details-content">
+          <label class="key-label" for="gemini-model">翻譯模型</label>
+          <div class="model-picker">
+            <select id="gemini-model" aria-describedby="model-hint">
+              <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite（預設）</option>
+              <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite</option>
+              <option value="gemini-3.8-flash">Gemini 3.8 Flash（備用）</option>
+            </select>
+          </div>
+          <p class="hint model-hint" id="model-hint">測試會先驗證 Key，再翻譯一個範例詞，最多等待約 23 秒。模型的額度與費用以 Google 專案設定為準。</p>
+          <button class="button secondary" id="clear-key" type="button">清除 Key</button>
+        </div>
+      </details>
+    </div>
+  </section>
+  <div class="notebook-spread">
+  <section class="panel settings" aria-labelledby="settings-heading">
+    <h2 id="settings-heading">教材設定</h2>
+    <div class="settings-grid">
+      <fieldset>
+        <legend>中文版本</legend>
+        <div class="choices">
+          <label class="option"><input type="radio" name="script" value="traditional" checked><span>正體中文</span></label>
+          <label class="option"><input type="radio" name="script" value="simplified"><span>簡體中文</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>拼注音設定 <small>可複選</small></legend>
+        <div class="choices">
+          <label class="option"><input type="checkbox" id="zhuyin" checked><span>注音</span></label>
+          <label class="option"><input type="checkbox" id="pinyin" checked><span>拼音</span></label>
+        </div>
+      </fieldset>
+    </div>
+    <div class="language-block" role="group" aria-labelledby="language-heading">
+      <h3 id="language-heading">國別化輔助語種 <small>可複選</small></h3>
+      <div class="language-grid" id="language-cards"></div>
+      <form class="add-language" id="add-language">
+        <input id="new-language" type="text" maxlength="60" placeholder="輸入其他語言" aria-label="輸入其他語言" autocomplete="off">
+        <button class="button accent-light" type="submit">＋ 新增語言</button>
+      </form>
+      <div class="tray">
+        <button class="button secondary" id="manage-language" type="button">管理自訂語言</button>
+        <p id="language-status" class="status" role="status"></p>
+      </div>
+    </div>
+  </section>
+  <div class="binder" aria-hidden="true">
+    <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+  </div>
+  <section class="panel work" aria-labelledby="input-heading">
+    <div class="spread">
+      <h2 id="input-heading"><label for="word-input">貼上詞彙</label></h2>
+      <button class="button secondary" id="sample" type="button">帶入範例</button>
+    </div>
+    <div class="word-entry">
+      <textarea id="word-input" placeholder="可用頓號、逗號或換行分隔，也可以混合使用。"></textarea>
+    </div>
+    <div class="spread output-actions">
+      <p class="hint counter" id="word-count">0 組詞彙</p>
+      <div class="actions">
+        <button class="button secondary" id="cancel-generation" type="button" hidden>取消產生</button>
+        <button class="button accent" id="generate" type="button">產生教材 JSON</button>
+      </div>
+    </div>
+    <p class="status" id="generation-status" role="status"></p>
+  </section>
+  </div>
+  <section class="results" id="results" aria-labelledby="results-heading" hidden>
+    <h2 id="results-heading" tabindex="-1">教材資料</h2>
+    <p class="hint">各語種的 JSON 請分別貼到蜂巢詞序活動教師端的「匯入 JSON 資料」，再確認詞彙校正。</p>
+    <div id="result-list"></div>
+  </section>
+  <template id="result-template">
+    <article class="panel result">
+      <div class="spread result-head">
+        <div><h3 class="result-language"></h3><p class="hint result-caption"></p></div>
+        <div class="actions"><button class="button secondary download-result" type="button">下載 JSON</button><button class="button accent copy-result" type="button">複製 JSON</button></div>
+      </div>
+      <p class="review-note" hidden></p>
+      <div class="table-scroll" tabindex="0" role="region">
+        <table><thead></thead><tbody></tbody></table>
+      </div>
+      <details><summary>查看 JSON</summary><textarea class="json-output" readonly spellcheck="false"></textarea></details>
+      <p class="status export-status" role="status"></p>
+    </article>
+  </template>
+  </div>
+  <footer>IMI Teacher Studio <span aria-hidden="true">·</span> <a href="upstream/MOE-usage.pdf" target="_blank" rel="noopener noreferrer">標音資料來源與授權</a></footer>
+</main>
+<dialog id="language-dialog" aria-labelledby="custom-heading">
+  <div class="dialog-content">
+    <div class="spread"><h2 id="custom-heading">管理自訂語言</h2><button type="button" class="button secondary close" data-close="language-dialog" aria-label="關閉自訂語言管理">×</button></div>
+    <div id="custom-list"></div>
+    <p class="status" id="custom-status" role="status"></p>
+  </div>
+</dialog>
+<noscript>請啟用 JavaScript，才能在瀏覽器內產生教材資料。</noscript>
+</body>
+</html>
