@@ -1,6 +1,6 @@
 # IMI 專屬詞彙工具
 
-獨立的靜態教師端。啟動任何靜態 HTTP 伺服器並以 `dist/` 為根目錄即可使用。Google Gemini Key 在老師的瀏覽器頁面中輸入，請求直接送往 Google，教材偏好與自訂語言儲存在瀏覽器本機。
+教師透過 [GitHub Pages 正式入口](https://imievelyn.github.io/vocab-json/) 開啟翻譯站。教師授權管理中心決定入口和可使用的語言。老師在瀏覽器輸入自己的 Gemini API Key，翻譯請求直接送往 Google。教材偏好與自訂語言由瀏覽器依網站保存。
 
 ## 資料相容性
 
@@ -15,3 +15,7 @@
 在 Settings → Pages 將 Source 設為 GitHub Actions。`main` 更新後，網站會部署至 <https://imievelyn.github.io/vocab-json/>。
 
 本機測試前，在 Linux 執行 `bash scripts/fetch-vendor.sh`。此指令下載與目前網站一致的辭典、pinyin-pro、OpenCC，並檢查各檔案的 SHA-256。GitHub Actions 會先完成同一檢查，再測試和發布 `dist/`。
+
+## 教師授權接入
+
+`dist/index.html` 是原網址的導向頁，`src/studio.html` 和 `src/app.js` 由具授權檢查的教師入口載入。修改翻譯介面時先更新 `src/`。授權入口的發布包使用同一個 GitHub 版本的 HTML、程式和已校驗的素材。發布更新時，將 `src/` 同步到課堂活動站的 `lib/translation-source/`，將 `dist/` 中的共用樣式、模組、圖檔與 `upstream/` 同步到 `public/vocab-json-assets/`，再發布授權入口。GitHub Pages 依原工作流程發布原網址的導向頁與共用資源。管理者從教師授權管理中心的「IMI 專屬詞彙 JSON 翻譯站」調整公開、指定教師或關閉設定。
