@@ -123,7 +123,7 @@
         <button class="button accent-light" type="submit">＋ 新增語言</button>
       </form>
       <div class="tray">
-        <button class="button secondary" id="manage-language" type="button">管理自訂語言</button>
+        <button class="button secondary" id="manage-language" type="button">管理語言</button>
         <p id="language-status" class="status" role="status"></p>
       </div>
     </div>
@@ -175,7 +175,12 @@
 </main>
 <dialog id="language-dialog" aria-labelledby="custom-heading">
   <div class="dialog-content">
-    <div class="spread"><h2 id="custom-heading">管理自訂語言</h2><button type="button" class="button secondary close" data-close="language-dialog" aria-label="關閉自訂語言管理">×</button></div>
+    <div class="spread"><h2 id="custom-heading">管理語言</h2><button type="button" class="button secondary close" data-close="language-dialog" aria-label="關閉語言管理">×</button></div>
+    <section id="preset-management" aria-labelledby="preset-management-heading">
+      <h3 id="preset-management-heading">內建語言</h3>
+      <div id="preset-list"></div>
+    </section>
+    <h3>自訂語言</h3>
     <div id="custom-list"></div>
     <p class="status" id="custom-status" role="status"></p>
   </div>

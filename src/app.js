@@ -31,7 +31,7 @@ async function checkLanguagePolicy(language, signal) {
 
 const example = '以前、以後、經驗、體驗、這樣、奇怪、辦法、幫忙、打算';
 const storageKey = 'imi-vocab-studio-settings-v1';
-const defaultSettings = {script:'traditional', zhuyin:true, pinyin:true, languages:['印尼文'], custom:[]};
+const defaultSettings = {script:'traditional', zhuyin:true, pinyin:true, languages:['印尼文'], custom:[], removedPresets:[]};
 const $ = id => document.getElementById(id);
 const matchingKey = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
 const safeLabel = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ');
@@ -72,16 +72,19 @@ function loadSettings() {
   }
   const savedLanguages = Array.isArray(saved?.languages) ? saved.languages :
     (typeof saved?.language === 'string' ? [saved.language] : defaultSettings.languages);
+  const removedPresets = presets.map(([label]) => label)
+    .filter(label => Array.isArray(saved?.removedPresets) && saved.removedPresets.includes(label));
   const languages = [...new Set(savedLanguages
     .filter(name => typeof name === 'string')
     .map(name => findLanguage(name, custom))
-    .filter(Boolean))];
+    .filter(label => label && !removedPresets.includes(label)))];
   return {
     script: saved?.script === 'simplified' ? 'simplified' : 'traditional',
     zhuyin: typeof saved?.zhuyin === 'boolean' ? saved.zhuyin : true,
     pinyin: typeof saved?.pinyin === 'boolean' ? saved.pinyin : true,
     languages,
-    custom
+    custom,
+    removedPresets
   };
 }
 
@@ -107,8 +110,12 @@ function element(tag, text, className) {
   return node;
 }
 
+function visiblePresets() {
+  return presets.map(([label]) => label).filter(label => isAllowed(label) && !settings.removedPresets.includes(label));
+}
+
 function renderLanguages() {
-  const labels = [...presets.map(([label]) => label), ...settings.custom].filter(isAllowed);
+  const labels = [...visiblePresets(), ...settings.custom.filter(isAllowed)];
   const combined = mode === 'combined';
   $('language-multiple').hidden = combined;
   $('language-cards').hidden = combined;
@@ -141,7 +148,7 @@ function renderLanguages() {
     });
   }
   $('add-language').hidden = !isAllowed('');
-  if (!options.length) status('language-status', '目前沒有開放翻譯語言。', 'error');
+  if (!options.length) status('language-status', '目前沒有語言可選擇。');
 }
 
 function stopGeneration() {
@@ -228,6 +235,14 @@ $('add-language').addEventListener('submit', event => {
     status('language-status', '這個語言目前未開放，或需要指定教師授權。', 'error');
     return;
   }
+  if (settings.removedPresets.includes(existing)) {
+    const removedPresets = settings.removedPresets.filter(label => label !== existing);
+    const languages = mode === 'separate' ? [...settings.languages, existing] : settings.languages;
+    updateSettings({removedPresets, languages}, `已重新加入「${existing}」。`);
+    input.value = '';
+    renderLanguages();
+    return;
+  }
   if (mode === 'combined') {
     if (existing) {
       status('language-status', `「${existing}」已在語言清單中。`);
@@ -249,7 +264,29 @@ $('add-language').addEventListener('submit', event => {
   renderLanguages();
 });
 
-function renderCustomList() {
+function removeLanguage(label, changes) {
+  const languages = settings.languages.filter(value => value !== label);
+  pair = pair.map(value => value === label ? '' : value);
+  updateSettings({...changes, languages}, `已移除「${label}」。`, 'custom-status');
+  status('language-status');
+  renderLanguages();
+  renderLanguageManager();
+}
+
+function renderLanguageManager() {
+  const presetList = $('preset-list');
+  presetList.replaceChildren();
+  const labels = visiblePresets();
+  $('preset-management').hidden = !labels.length;
+  for (const label of labels) {
+    const row = element('div', undefined, 'custom-item spread');
+    const remove = element('button', '移除', 'button secondary danger');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', `移除 ${label}`);
+    remove.addEventListener('click', () => removeLanguage(label, {removedPresets:[...settings.removedPresets, label]}));
+    row.append(element('span', label), remove);
+    presetList.append(row);
+  }
   const list = $('custom-list');
   list.replaceChildren();
   if (!settings.custom.length) {
@@ -285,21 +322,17 @@ function renderCustomList() {
       pair = pair.map(value => value === label ? name : value);
       updateSettings({custom, languages}, `已更名為「${name}」。`, 'custom-status');
       renderLanguages();
-      renderCustomList();
+      renderLanguageManager();
     });
     remove.addEventListener('click', () => {
       const custom = settings.custom.filter(value => value !== label);
-      const languages = settings.languages.filter(value => value !== label);
-      pair = pair.map(value => value === label ? '' : value);
-      updateSettings({custom, languages}, `已移除「${label}」。`, 'custom-status');
-      renderLanguages();
-      renderCustomList();
+      removeLanguage(label, {custom});
     });
   }
 }
 
 $('manage-language').addEventListener('click', () => {
-  renderCustomList();
+  renderLanguageManager();
   status('custom-status');
   $('language-dialog').showModal();
 });
