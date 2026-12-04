@@ -646,7 +646,6 @@ $('generate').addEventListener('click', async () => {
     try {
       const variants = languages.map(label => ({label, material:completedLanguages.get(label)}));
       const material = makeCombinedMaterial(prepared, options, variants);
-    material.json = JSON.stringify({rows:material.rows, translationLanguages:languages}, null, 2);
       const json = JSON.stringify({rows:material.rows, translationLanguages:[...languages]}, null, 2);
       renderResult(prepared, {...material, json}, options, languages.join(' ＋ '), 0);
       status('generation-status', '已產生一份雙外語合併教材 JSON。', 'success');
