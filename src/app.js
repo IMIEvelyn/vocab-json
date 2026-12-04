@@ -14,19 +14,26 @@ const languageCodes = new Map([
   ['菲律賓文', 'fil'], ['柬埔寨文', 'km'], ['捷克文', 'cs'], ['韓文', 'ko'], ['日文', 'ja'], ['泰文', 'th'],
 ]);
 const policyUrl = document.querySelector('meta[name="imi-translation-policy"]')?.content;
-let allowedLanguages = new Set((document.querySelector('meta[name="imi-translation-languages"]')?.content ?? '').split(','));
-const isAllowed = label => !policyUrl || allowedLanguages.has(languageCodes.get(label) ?? 'custom');
-const selectedLanguages = () => (mode === 'combined' ? pair : settings.languages).filter(label => label && isAllowed(label));
+let allowedModes = new Set((document.querySelector('meta[name="imi-translation-modes"]')?.content ?? 'single,multiple,combined').split(','));
+const canUse = feature => !policyUrl || allowedModes.has(feature);
+const selectedLanguages = () => (mode === 'combined' ? pair : settings.languages).filter(Boolean)
+  .slice(0, mode === 'separate' && !canUse('multiple') ? 1 : undefined);
+const featureFor = (output, count) => output === 'combined' ? 'combined' : count > 1 ? 'multiple' : 'single';
 
-async function checkLanguagePolicy(language, signal) {
+async function checkModePolicy(feature, signal) {
   if (!policyUrl) return;
   const response = await fetch(policyUrl, {cache:'no-store', signal});
-  if (!response.ok && response.status !== 403) throw Error('目前無法查驗翻譯權限，請稍後再試。');
-  const {languages} = await response.json();
-  if (!Array.isArray(languages)) throw Error('目前無法查驗翻譯權限，請稍後再試。');
-  allowedLanguages = new Set(languages);
+  if (response.status === 403) {
+    allowedModes = new Set();
+    renderLanguages();
+    throw Error('教師端暫停開放，或目前無權限使用。');
+  }
+  if (!response.ok) throw Error('目前無法查驗翻譯權限，請稍後再試。');
+  const {modes} = await response.json();
+  if (!Array.isArray(modes)) throw Error('目前無法查驗翻譯權限，請稍後再試。');
+  allowedModes = new Set(modes);
   renderLanguages();
-  if (!isAllowed(language)) throw Error('這個語言目前未開放，或需要指定教師授權。');
+  if (feature ? !canUse(feature) : !modes.length) throw Error('目前未開放此翻譯功能。');
 }
 
 const example = '以前、以後、經驗、體驗、這樣、奇怪、辦法、幫忙、打算';
@@ -39,7 +46,7 @@ const modeNames = {separate:'模式一｜分語產出', combined:'模式二｜�
 const pairFields = ['first-language', 'second-language'];
 
 let settings = loadSettings();
-let mode = 'separate';
+let mode = !canUse('single') && !canUse('multiple') && canUse('combined') ? 'combined' : 'separate';
 let pair = ['', ''];
 let tested = false;
 let generation;
@@ -111,11 +118,20 @@ function element(tag, text, className) {
 }
 
 function visiblePresets() {
-  return presets.map(([label]) => label).filter(label => isAllowed(label) && !settings.removedPresets.includes(label));
+  return presets.map(([label]) => label).filter(label => !settings.removedPresets.includes(label));
 }
 
 function renderLanguages() {
-  const labels = [...visiblePresets(), ...settings.custom.filter(isAllowed)];
+  const labels = [...visiblePresets(), ...settings.custom];
+  const separate = canUse('single') || canUse('multiple');
+  if (mode === 'combined' && !canUse('combined') && separate) mode = 'separate';
+  if (mode === 'separate' && !separate && canUse('combined')) mode = 'combined';
+  for (const option of document.querySelectorAll('input[name=output-mode]')) {
+    const permitted = option.value === 'combined' ? canUse('combined') : separate;
+    option.disabled = !permitted;
+    option.closest('label').hidden = !permitted;
+    option.checked = option.value === mode;
+  }
   const combined = mode === 'combined';
   $('language-multiple').hidden = combined;
   $('language-cards').hidden = combined;
@@ -123,10 +139,10 @@ function renderLanguages() {
   const options = labels.map(label => {
     const card = element('label', undefined, 'option');
     const checkbox = element('input');
-    checkbox.type = 'checkbox';
+    checkbox.type = canUse('multiple') ? 'checkbox' : 'radio';
     checkbox.name = 'language';
     checkbox.value = label;
-    checkbox.checked = settings.languages.includes(label);
+    checkbox.checked = selectedLanguages().includes(label);
     card.append(checkbox, element('span', label));
     return card;
   });
@@ -158,7 +174,7 @@ function renderLanguages() {
   } else {
     pairFields.forEach(id => { $(id).open = false; });
   }
-  $('add-language').hidden = !isAllowed('');
+  $('add-language').hidden = !separate && !canUse('combined');
   if (!options.length) status('language-status', '目前沒有語言可選擇。');
 }
 
@@ -240,7 +256,9 @@ for (const kind of ['zhuyin','pinyin']) {
 renderLanguages();
 $('language-cards').addEventListener('change', event => {
   const {checked, value} = event.target;
-  const languages = checked ? [...settings.languages, value] : settings.languages.filter(language => language !== value);
+  const languages = checked
+    ? canUse('multiple') ? [...settings.languages, value] : [value]
+    : settings.languages.filter(language => language !== value);
   updateSettings({languages});
 });
 
@@ -254,13 +272,9 @@ $('add-language').addEventListener('submit', event => {
     return;
   }
   const existing = findLanguage(name);
-  if (!isAllowed(existing ?? name)) {
-    status('language-status', '這個語言目前未開放，或需要指定教師授權。', 'error');
-    return;
-  }
   if (settings.removedPresets.includes(existing)) {
     const removedPresets = settings.removedPresets.filter(label => label !== existing);
-    const languages = mode === 'separate' ? [...settings.languages, existing] : settings.languages;
+    const languages = mode === 'separate' ? (canUse('multiple') ? [...settings.languages, existing] : [existing]) : settings.languages;
     updateSettings({removedPresets, languages}, `已重新加入「${existing}」。`);
     input.value = '';
     renderLanguages();
@@ -279,9 +293,9 @@ $('add-language').addEventListener('submit', event => {
   if (existing && settings.languages.includes(existing)) {
     status('language-status', `「${existing}」已勾選。`);
   } else if (existing) {
-    updateSettings({languages:[...settings.languages, existing]}, `已勾選「${existing}」。`);
+    updateSettings({languages:canUse('multiple') ? [...settings.languages, existing] : [existing]}, `已勾選「${existing}」。`);
   } else {
-    updateSettings({languages:[...settings.languages, name], custom:[...settings.custom, name]}, `已新增並勾選「${name}」。`);
+    updateSettings({languages:canUse('multiple') ? [...settings.languages, name] : [name], custom:[...settings.custom, name]}, `已新增並勾選「${name}」。`);
   }
   input.value = '';
   renderLanguages();
@@ -438,6 +452,7 @@ $('test-key').addEventListener('click', async () => {
   status('key-status', '正在驗證 API Key 與模型權限…');
   let keyVerified = false;
   try {
+    await checkModePolicy(null, controller.signal);
     await testConnection(key, controller.signal, $('gemini-model').value, () => {
       if (testing !== controller) return;
       keyVerified = true;
@@ -538,7 +553,7 @@ function downloadJson(json, filename) {
 
 function prepareBatch(prepared, options) {
   const {languages} = options;
-  if (languages.length < 2 || !languages.every(isAllowed)) return;
+  if (languages.length < 2 || !canUse('multiple') || !canUse('combined')) return;
   const missing = languages.filter(label => !completedLanguages.has(label));
   if (missing.length) {
     status('batch-status', `待完成的語言：${missing.join('、')}。完成後可下載整批教材。`);
@@ -558,7 +573,7 @@ function prepareBatch(prepared, options) {
 }
 
 $('download-batch').addEventListener('click', () => {
-  if (!batchJson) return;
+  if (!batchJson || !canUse('multiple') || !canUse('combined')) return;
   downloadJson(batchJson, 'IMI-vocabulary-batch.json');
   status('batch-status', '已開始下載本次多語教材。', 'success');
 });
@@ -573,12 +588,16 @@ $('generate').addEventListener('click', async () => {
   const languages = selectedLanguages();
   if (mode === 'combined' && (languages.length !== 2 || languages[0] === languages[1])) {
     status('generation-status', '請為外語 1 和外語 2 選擇兩種不同的語言。', 'error');
-    $(pairFields[!pair[0] || !isAllowed(pair[0]) ? 0 : 1]).querySelector('summary').focus();
+    $(pairFields[!pair[0] ? 0 : 1]).querySelector('summary').focus();
     return;
   }
   if (!languages.length) {
     status('generation-status', '請至少勾選一種輔助語言。', 'error');
     $('language-cards').querySelector('input')?.focus();
+    return;
+  }
+  if (!canUse(featureFor(mode, languages.length))) {
+    status('generation-status', '目前未開放此翻譯功能。', 'error');
     return;
   }
   let prepared;
@@ -602,7 +621,7 @@ $('generate').addEventListener('click', async () => {
     if (completedLanguages.has(language)) continue;
     const target = presets.find(([label]) => label === language)?.[1] ?? language;
     try {
-      await checkLanguagePolicy(language, controller.signal);
+      await checkModePolicy(featureFor(options.mode, options.languages.length), controller.signal);
       if (generation !== controller) return;
       const translations = await translate(prepared.words, target, key, controller.signal, (start, end) => {
         status('generation-status', `正在翻譯${language}（第 ${start + 1}–${end} 組）。已完成 ${completedLanguages.size}／${options.languages.length} 種語言。`);
@@ -623,7 +642,7 @@ $('generate').addEventListener('click', async () => {
   stopGeneration();
   const completion = `已產生 ${completedLanguages.size}／${options.languages.length} 種語言的教材 JSON。`;
   status('generation-status', [completion, ...failures].join(' '), failures.length ? 'error' : 'success');
-  if (options.mode === 'combined' && languages.every(label => completedLanguages.has(label) && isAllowed(label))) {
+  if (options.mode === 'combined' && canUse('combined') && languages.every(label => completedLanguages.has(label))) {
     try {
       const variants = languages.map(label => ({label, material:completedLanguages.get(label)}));
       const material = makeCombinedMaterial(prepared, options, variants);
