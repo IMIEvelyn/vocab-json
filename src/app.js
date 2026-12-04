@@ -44,7 +44,7 @@ const defaultSettings = {script:'traditional', zhuyin:true, pinyin:true, languag
 const $ = id => document.getElementById(id);
 const matchingKey = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
 const safeLabel = value => /[<>]/u.test(value) ? '' : value.trim();
-const modeNames = {separate:'模式一｜分語產出', combined:'模式二｜雙外語合併'};
+const modeNames = {separate:'分語產出', combined:'雙外語合併'};
 const pairFields = ['first-language', 'second-language'];
 
 let settings = loadSettings();

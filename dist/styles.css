@@ -99,8 +99,9 @@ button:disabled { cursor: wait; opacity: .68; }
   display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 10px;
   color: var(--wine); background: var(--tint); border: 1px solid var(--wine);
   border-radius: 10px 10px 4px 4px; box-shadow: 0 3px 0 #9c7a993b;
-  cursor: pointer; font-size: 1.06rem; font-weight: 750; overflow-wrap: anywhere;
+  cursor: pointer; font-size: 1.59rem; line-height: 1.3; font-weight: 750;
 }
+.mode-tab span { min-width: 0; overflow-wrap: anywhere; }
 .mode-tab:has(input:checked) { color: #fff; background: var(--wine); box-shadow: 0 3px 0 #5f2739; }
 .mode-tab:focus-within { outline: 2px solid var(--wine); outline-offset: 3px; }
 .mode-tab input { flex: none; margin: 0; width: 15px; height: 15px; accent-color: var(--wine); }
