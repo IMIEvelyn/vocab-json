@@ -37,7 +37,7 @@
   <section class="panel api-panel" aria-labelledby="key-heading">
     <div class="spread api-heading">
       <h2 id="key-heading"><label for="api-key">第一步｜輸入 Gemini API Key</label></h2>
-      <p class="connection" id="connection"><span class="connection-dot" aria-hidden="true"></span><span id="connection-label">尚未設定 API Key</span></p>
+      <p class="connection" id="connection"><span class="connection-dot" aria-hidden="true"></span><span id="connection-label">尚未連線</span></p>
     </div>
     <div class="key-controls">
       <div class="key-entry">
@@ -46,6 +46,7 @@
       </div>
       <div class="actions key-actions">
         <button class="button accent" id="test-key" type="button">測試連線</button>
+        <button class="button secondary clear-button" id="clear-key" type="button" disabled>清除 API Key</button>
         <button class="button secondary" id="cancel-test" type="button" hidden>取消測試</button>
       </div>
     </div>
@@ -75,7 +76,6 @@
             </select>
           </div>
           <p class="hint model-hint" id="model-hint">測試會先驗證 Key，再翻譯一個範例詞，最多等待約 23 秒。模型的額度與費用以 Google 專案設定為準。</p>
-          <button class="button secondary" id="clear-key" type="button">清除 Key</button>
         </div>
       </details>
     </div>
@@ -154,6 +154,7 @@
       <div class="actions">
         <button class="button secondary" id="cancel-generation" type="button" hidden>取消產生</button>
         <button class="button accent" id="generate" type="button">產生教材 JSON</button>
+        <button class="button secondary clear-button" id="clear-words" type="button" disabled>清除詞彙</button>
       </div>
     </div>
     <p class="status" id="generation-status" role="status"></p>
@@ -194,6 +195,15 @@
     <div id="custom-list"></div>
     <p class="status" id="custom-status" role="status"></p>
   </div>
+</dialog>
+<dialog id="clear-words-dialog" aria-labelledby="clear-words-message">
+  <form method="dialog" class="dialog-content">
+    <p id="clear-words-message">溫馨提醒：清除詞彙及 JSON 檔案，將無法找回。</p>
+    <div class="actions clear-dialog-actions">
+      <button class="button secondary" value="cancel" autofocus>取消清除</button>
+      <button class="button accent" value="confirm">確認清除</button>
+    </div>
+  </form>
 </dialog>
 <noscript>請啟用 JavaScript，才能在瀏覽器內產生教材資料。</noscript>
 </body>

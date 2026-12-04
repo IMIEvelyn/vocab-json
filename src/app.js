@@ -23,6 +23,7 @@ const featureFor = (output, count) => output === 'combined' ? 'combined' : count
 async function checkModePolicy(feature, signal) {
   if (!policyUrl) return;
   const response = await fetch(policyUrl, {cache:'no-store', signal});
+  signal.throwIfAborted();
   if (response.status === 403) {
     allowedModes = new Set();
     renderLanguages();
@@ -30,6 +31,7 @@ async function checkModePolicy(feature, signal) {
   }
   if (!response.ok) throw Error('目前無法查驗翻譯權限，請稍後再試。');
   const {modes} = await response.json();
+  signal.throwIfAborted();
   if (!Array.isArray(modes)) throw Error('目前無法查驗翻譯權限，請稍後再試。');
   allowedModes = new Set(modes);
   renderLanguages();
@@ -53,6 +55,8 @@ let generation;
 let testing;
 const completedLanguages = new Map();
 let batchJson;
+let clearWordsTimer;
+let clearKeyTimer;
 const greeting = greetingAt(new Date());
 $('greeting-date').textContent = greeting.date;
 $('greeting-message').textContent = greeting.message;
@@ -195,6 +199,7 @@ function clearResult() {
   $('result-list').replaceChildren();
   status('generation-status');
   stopGeneration();
+  updateClearWords();
 }
 
 function updateSettings(changes, message = '', destination = 'language-status') {
@@ -204,10 +209,13 @@ function updateSettings(changes, message = '', destination = 'language-status') 
   status(destination, saved ? message : '目前瀏覽器無法儲存設定，這次仍可使用。', saved ? '' : 'error');
 }
 
-function setGenerating(active) {
+function setGenerating(active, success = false) {
   const partiallyComplete = completedLanguages.size > 0 && completedLanguages.size < selectedLanguages().length;
-  $('generate').disabled = active;
-  $('generate').textContent = active ? '產生中…' : (partiallyComplete ? '重試未完成語種' : '產生教材 JSON');
+  const button = $('generate');
+  button.disabled = active;
+  button.dataset.success = String(success);
+  button.textContent = active ? '產生中…' : success ? '已產生 JSON' :
+    (partiallyComplete ? '重試未完成語種' : '產生教材 JSON');
   $('cancel-generation').hidden = !active;
 }
 
@@ -380,7 +388,28 @@ for (const button of document.querySelectorAll('[data-close]')) {
 function updateCount() {
   $('word-count').textContent = `${splitWords($('word-input').value).length} 組詞彙`;
 }
+function updateClearWords() {
+  $('clear-words').disabled = !$('word-input').value && $('results').hidden;
+}
+$('clear-words').addEventListener('click', () => {
+  const dialog = $('clear-words-dialog');
+  dialog.returnValue = '';
+  dialog.showModal();
+});
+$('clear-words-dialog').addEventListener('close', event => {
+  if (event.currentTarget.returnValue !== 'confirm') return;
+  $('word-input').value = '';
+  updateCount();
+  clearResult();
+  const button = $('clear-words');
+  button.textContent = '已清除詞彙';
+  clearTimeout(clearWordsTimer);
+  clearWordsTimer = setTimeout(() => { button.textContent = '清除詞彙'; }, 1800);
+  $('word-input').focus();
+});
 $('word-input').addEventListener('input', () => {
+  clearTimeout(clearWordsTimer);
+  $('clear-words').textContent = '清除詞彙';
   updateCount();
   clearResult();
 });
@@ -401,7 +430,8 @@ function showKey(visible) {
 function updateConnection() {
   const hasKey = Boolean($('api-key').value.trim());
   $('connection').dataset.state = tested ? 'ready' : 'pending';
-  $('connection-label').textContent = tested ? 'Gemini 已連線' : (hasKey ? '已輸入 Key，尚未驗證' : '尚未設定 API Key');
+  $('connection-label').textContent = tested ? 'Gemini 已連線' : (hasKey ? '已輸入 Key，尚未驗證' : '尚未連線');
+  $('clear-key').disabled = !$('api-key').value;
 }
 $('toggle-key').addEventListener('click', () => showKey($('api-key').type === 'password'));
 function resetKeyStatus() {
@@ -412,8 +442,11 @@ function resetKeyStatus() {
   updateConnection();
   status('key-status');
 }
-function setTesting(active) {
-  $('test-key').disabled = active;
+function setTesting(active, success = false) {
+  const button = $('test-key');
+  button.disabled = active;
+  button.dataset.success = String(success);
+  button.textContent = active ? '測試中…' : success ? '連線成功' : '測試連線';
   $('cancel-test').hidden = !active;
 }
 $('cancel-test').addEventListener('click', () => {
@@ -428,16 +461,24 @@ function updateApiSettings() {
     status('generation-status', 'API 設定已變更，請重新開始未完成的翻譯。');
   }
 }
-$('api-key').addEventListener('input', updateApiSettings);
+$('api-key').addEventListener('input', () => {
+  clearTimeout(clearKeyTimer);
+  $('clear-key').textContent = '清除 API Key';
+  updateApiSettings();
+});
 $('gemini-model').addEventListener('change', updateApiSettings);
 $('clear-key').addEventListener('click', () => {
   $('api-key').value = '';
   showKey(false);
   updateApiSettings();
+  const button = $('clear-key');
+  button.textContent = '已清除 API Key';
+  clearTimeout(clearKeyTimer);
+  clearKeyTimer = setTimeout(() => { button.textContent = '清除 API Key'; }, 1800);
   $('api-key').focus();
-  status('key-status', '已清除 API Key。');
 });
 $('test-key').addEventListener('click', async () => {
+  if (testing) return;
   const key = $('api-key').value.trim();
   if (!key) {
     status('key-status', '請先輸入 Gemini API Key。', 'error');
@@ -451,6 +492,7 @@ $('test-key').addEventListener('click', async () => {
   setTesting(true);
   status('key-status', '正在驗證 API Key 與模型權限…');
   let keyVerified = false;
+  let success = false;
   try {
     await checkModePolicy(null, controller.signal);
     await testConnection(key, controller.signal, $('gemini-model').value, () => {
@@ -460,6 +502,7 @@ $('test-key').addEventListener('click', async () => {
     });
     if (testing !== controller) return;
     tested = true;
+    success = true;
     status('key-status', '測試翻譯成功，可以產生教材 JSON。', 'success');
   } catch (error) {
     if (testing !== controller) return;
@@ -468,7 +511,7 @@ $('test-key').addEventListener('click', async () => {
   } finally {
     if (testing === controller) {
       testing = undefined;
-      setTesting(false);
+      setTesting(false, success);
       updateConnection();
     }
   }
@@ -538,6 +581,7 @@ function renderResult(prepared, material, options, language, order = options.lan
     ? '將合併的 JSON 貼到蜂巢詞序活動教師端的「匯入 JSON 資料」，再確認詞彙校正。'
     : '各語種的 JSON 請分別貼到蜂巢詞序活動教師端的「匯入 JSON 資料」，再確認詞彙校正。';
   $('results').hidden = false;
+  updateClearWords();
 }
 
 function downloadJson(json, filename) {
@@ -579,6 +623,7 @@ $('download-batch').addEventListener('click', () => {
 });
 
 $('generate').addEventListener('click', async () => {
+  if (generation) return;
   const key = $('api-key').value.trim();
   if (!key) {
     status('key-status', '請先輸入自己的 Gemini API Key。', 'error');
@@ -624,14 +669,13 @@ $('generate').addEventListener('click', async () => {
       await checkModePolicy(featureFor(options.mode, options.languages.length), controller.signal);
       if (generation !== controller) return;
       const translations = await translate(prepared.words, target, key, controller.signal, (start, end) => {
+        if (generation !== controller) return;
         status('generation-status', `正在翻譯${language}（第 ${start + 1}–${end} 組）。已完成 ${completedLanguages.size}／${options.languages.length} 種語言。`);
       }, model);
       if (generation !== controller) return;
       const material = makeMaterial(prepared, options, translations);
       if (options.mode === 'separate') renderResult(prepared, material, options, language);
       completedLanguages.set(language, material);
-      tested = true;
-      updateConnection();
     } catch (error) {
       if (generation !== controller) return;
       failures.push(`${language}：${error.message}`);
@@ -642,6 +686,7 @@ $('generate').addEventListener('click', async () => {
   stopGeneration();
   const completion = `已產生 ${completedLanguages.size}／${options.languages.length} 種語言的教材 JSON。`;
   status('generation-status', [completion, ...failures].join(' '), failures.length ? 'error' : 'success');
+  let success = !failures.length && completedLanguages.size === languages.length;
   if (options.mode === 'combined' && canUse('combined') && languages.every(label => completedLanguages.has(label))) {
     try {
       const variants = languages.map(label => ({label, material:completedLanguages.get(label)}));
@@ -650,10 +695,16 @@ $('generate').addEventListener('click', async () => {
       renderResult(prepared, {...material, json}, options, languages.join(' ＋ '), 0);
       status('generation-status', '已產生一份雙外語合併教材 JSON。', 'success');
     } catch (error) {
+      success = false;
       status('generation-status', error.message, 'error');
     }
   } else if (options.mode === 'separate' && completedLanguages.size) {
     prepareBatch(prepared, options);
+  }
+  if (success) {
+    setGenerating(false, true);
+    tested = true;
+    updateConnection();
   }
   if (completedLanguages.size && document.activeElement === document.body) $('results-heading').focus();
 });
