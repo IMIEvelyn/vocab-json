@@ -41,7 +41,7 @@ const storageKey = 'imi-vocab-studio-settings-v1';
 const defaultSettings = {script:'traditional', zhuyin:true, pinyin:true, languages:['印尼文'], custom:[], removedPresets:[]};
 const $ = id => document.getElementById(id);
 const matchingKey = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
-const safeLabel = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ');
+const safeLabel = value => /[<>]/u.test(value) ? '' : value.trim();
 const modeNames = {separate:'模式一｜分語產出', combined:'模式二｜雙外語合併'};
 const pairFields = ['first-language', 'second-language'];
 
@@ -646,7 +646,9 @@ $('generate').addEventListener('click', async () => {
     try {
       const variants = languages.map(label => ({label, material:completedLanguages.get(label)}));
       const material = makeCombinedMaterial(prepared, options, variants);
-      renderResult(prepared, material, options, languages.join(' ＋ '), 0);
+    material.json = JSON.stringify({rows:material.rows, translationLanguages:languages}, null, 2);
+      const json = JSON.stringify({rows:material.rows, translationLanguages:[...languages]}, null, 2);
+      renderResult(prepared, {...material, json}, options, languages.join(' ＋ '), 0);
       status('generation-status', '已產生一份雙外語合併教材 JSON。', 'success');
     } catch (error) {
       status('generation-status', error.message, 'error');
